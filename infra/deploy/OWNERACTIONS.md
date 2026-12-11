@@ -4,6 +4,33 @@ You'll end up with a link like **`https://daha.yourdomain.com`** (a subdomain of
 
 What you need: the VM (step 1), this repo on your laptop, and your `backend/.env` with the keys in it (it already has them). How it all works: `infra/deploy/PLAN.md`.
 
+## Taking over the live site (handover)
+DAHA already runs on a VM at **https://aha-stanford.duckdns.org**. To look after it from your own laptop, skip steps 1–4 and do this instead (about 10 minutes):
+
+1. **Get these from the previous owner, privately** (a password manager, or a one-to-one message deleted afterwards; never git or a group chat):
+   - `backend/.env`: the server's settings and API keys
+   - `infra/deploy/.env`: the VM's login (`VM=user@IP`) and the DuckDNS name and token
+   - the VM's password
+   - optional: `web/.env.local`, only for running the website on your laptop
+
+   Put each file at that path in your copy of this repo. Git ignores all three, so they never get committed.
+2. **Let your laptop log in to the VM with a key** (once). Without it the deploy still works, but asks for the VM password about five times per run.
+   ```bash
+   ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519   # makes a key only if you have none; press Enter at each question
+   ssh-copy-id <the VM= value from infra/deploy/.env>   # type yes if asked, then the VM password
+   ```
+3. **Check it:** `./infra/deploy/deploy.sh status` lists the running parts and ends with `✅ https://… is up`.
+4. **Update it** any time: `git pull`, then `./infra/deploy/deploy.sh`. Every deploy sends your laptop's `backend/.env` to the server as its settings, so keep that file safe.
+
+Your laptop only needs `git`, `ssh` and `curl`. No Docker: everything is built on the VM.
+
+- **The VM doesn't answer** (`Can't SSH into …`, and the site times out)? It's most likely stopped. Start it in the Azure portal (the VM → **Start**), or ask whoever owns the Azure subscription; DAHA starts again on its own when the VM boots. If the VM got a new public IP, put it in `VM=` in `infra/deploy/.env` and run the deploy: it points the DuckDNS name at the new address.
+- **The VM is gone?** Make a new one with steps 1–5. The data (accounts, listings, photos) only survives if someone copied a backup off the old VM (`PLAN.md` §5).
+- **Accounts that belong to the previous team:** the HarnessRouter keys (a few teammates' accounts and credit), the Exa key, the DuckDNS name and the Azure VM. Keep using them only while their owners agree. To switch to your own:
+  - HarnessRouter: put your key(s) in `HARNESSROUTER_API_KEY`, then in `backend/`: `uv run python scripts/setup_harnessrouter.py --all --write-env` (new harness ids for your keys) and `--smoke --yes` (one tiny paid photo per key; each must say OK). Then deploy.
+  - Exa: replace `EXA_API_KEY`, then deploy.
+  - DuckDNS: make your own name (step 2B), change `DUCKDNS_SUBDOMAIN` and `DUCKDNS_TOKEN`, then deploy. The link becomes your new name.
+
 ## 1. Create the VM (about 8 minutes, Azure portal)
 Portal → **Create a resource** → **Virtual machine**:
 
@@ -40,7 +67,7 @@ Click **Create** and wait about 2 minutes. On the VM's **Overview** page, copy t
 ## 3. Fill in the deploy settings (about 2 minutes, on your laptop)
 ```bash
 cd ~/Desktop/dummy2/Daha
-git checkout main && git pull          # before this PR is merged: git checkout infra/azure-deploy
+git checkout main && git pull
 cp infra/deploy/.env.example infra/deploy/.env
 ```
 Open `infra/deploy/.env` and fill in:
@@ -65,7 +92,6 @@ It connects, adds swap if the VM is small, installs Docker, points the DuckDNS n
 ## 5. Check it and share it (about 2 minutes)
 - Open the link on your phone. Log in with a demo account (if `DEMO_MODE=true`) or sign up with an `@stanford.edu` email. Try **Add → Snap your stuff** and **Explore → "kayak"**.
 - Share the link. People can put it on their home screen like an app: iPhone **Share → Add to Home Screen**, Android **⋮ → Install app**.
-- Hackathon: register both harness IDs (from `HARNESSROUTER_VISION_HARNESS_ID` in `backend/.env`) so the usage counts.
 
 ## Your questions, answered
 - **Do I have to create a `.env` on the VM?** No. The script copies your laptop's `backend/.env` (keys included) to the VM, and adds the server's address, your demo choice, and a login secret that stays on the VM. To change a key later, edit your laptop's `backend/.env` and run the deploy again.

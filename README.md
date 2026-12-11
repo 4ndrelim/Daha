@@ -2,6 +2,8 @@
 
 DAHA is a Stanford-wide app for lending, borrowing, giving away, and swapping everyday things and services. Think of the dorm group chat ("anyone have a calculator?") with three upgrades: everything is searchable, a single photo is enough to list your stuff, and a request reaches the people who actually have the item.
 
+> **Taking over DAHA, or running the live site?** Start with `infra/deploy/OWNERACTIONS.md` → "Taking over the live site". The hackathon sections below are kept as history.
+
 **The three moments that matter**
 1. **"Show us what you have."** Take a photo of your desk or closet and the AI lists the items in it. You tick what you're happy to share and post everything with one tap, in under 60 seconds.
 2. **"Anyone have a black binder I can borrow next Wednesday?"** DAHA understands the request, shows matching items nearby (your dorm first), and pings their owners. If nobody has listed one yet, someone can offer one they own.
@@ -77,7 +79,7 @@ Full details are in `CONTRIBUTING.md`.
 
 ---
 
-## Timeline (hackathon: submit by **Thu Nov 19, 11:59**)
+## Timeline (the hackathon, finished Thu Nov 19)
 | When | What | Who |
 |---|---|---|
 | **Tue morning**, by ~11:00 | Kickoff with Claude (10 min each), skeletons, HarnessRouter test | A, B, C |

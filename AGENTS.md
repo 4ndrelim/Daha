@@ -1,5 +1,7 @@
 # AGENTS.md — rules for every coding agent in this repo
 
+> **The hackathon is over (it ended Thu Nov 19, 2026).** Skip the Kickoff's role choice and deadlines and work as **Solo**. If your human is taking over the live site, start from `infra/deploy/OWNERACTIONS.md` → "Taking over the live site". Every other rule below still applies.
+
 You are one of up to three AI coding sessions building **DAHA** in parallel. Each session works with one human: Person **A** (backend & infra), **B** (frontend), or **C** (AI, discovery & scan flow, and later integration and evals). Most of the humans are **not technical**:
 - explain things simply and give exact commands or links;
 - do the git work for them;
