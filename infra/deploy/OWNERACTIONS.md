@@ -15,11 +15,7 @@ DAHA already runs on a VM at **https://aha-stanford.duckdns.org**. To look after
    - optional: `web/.env.local`, only for running the website on your laptop
 
    Put each file at that path in your copy of this repo. Git ignores all three, so they never get committed.
-2. **Let your laptop log in to the VM with a key** (once). Without it the deploy still works, but asks for the VM password about five times per run.
-   ```bash
-   ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519   # makes a key only if you have none; press Enter at each question
-   ssh-copy-id <the VM= value from infra/deploy/.env>   # type yes if asked, then the VM password
-   ```
+2. **Let your laptop log in to the VM with a key** (once): `./infra/deploy/deploy.sh login`. It makes an SSH key (`~/.ssh/id_ed25519`) only if your laptop has none, copies its public half to the VM with `ssh-copy-id` (which asks for the VM's password one last time), and checks that the login works. Without it the deploy still works, but asks for the password about five times per run.
 3. **Check it:** `./infra/deploy/deploy.sh check` looks at everything a deploy needs (tools, both `.env` files and their keys, the SSH key login, the site) without changing anything, and says how to fix each `❌`. `./infra/deploy/deploy.sh status` shows what's running on the VM.
 4. **Update it** any time: `git pull`, then `./infra/deploy/deploy.sh`. Every deploy sends your laptop's `backend/.env` to the server as its settings, so keep that file safe.
 
@@ -118,7 +114,7 @@ Your laptop's `backend/.env` is the server's settings: every deploy sends it. Th
 | You see | Fix |
 |---|---|
 | `The VM … isn't answering` | It's stopped (start it in the Azure portal), or it has a new IP (put it in `VM=` in `infra/deploy/.env`) |
-| `The VM refused the login` | Run `ssh-copy-id <the VM= value>` once (it asks for the VM's password), or check `SSH_KEY` |
+| `The VM refused the login` | Run `./infra/deploy/deploy.sh login` once (it asks for the VM's password), or check `SSH_KEY` |
 | `The VM's identity changed` | Expected only for a new VM at the same address: `rm .daha/known_hosts`, then deploy again |
 | `Can't SSH into …` | Check `VM` and `SSH_KEY` in `infra/deploy/.env`, that the VM is running, and that port 22 is allowed |
 | `DuckDNS didn't accept the update` | `DUCKDNS_SUBDOMAIN` must be just the name (no `.duckdns.org`); recopy `DUCKDNS_TOKEN` |
