@@ -2,6 +2,7 @@
 # Put DAHA online on the Azure VM, from your laptop (infra/deploy/OWNERACTIONS.md).
 #
 #   ./infra/deploy/deploy.sh          deploy: the first run sets everything up, later runs update
+#   ./infra/deploy/deploy.sh check    is everything a deploy needs in place? (changes nothing)
 #   ./infra/deploy/deploy.sh prepare  build and start the app on the VM privately (no HTTPS, no web
 #                                     address needed yet), so the real deploy later takes a minute
 #   ./infra/deploy/deploy.sh status   what's running on the VM, plus an https check
@@ -18,8 +19,9 @@ BACKEND_ENV="$ROOT/backend/.env"
 die() { printf '\n✋ %s\n' "$*" >&2; exit 1; }
 say() { printf '\n==> %s\n' "$*"; }
 
-[ -f "$CONF" ] || die "First create your deploy settings: cp infra/deploy/.env.example infra/deploy/.env
-   then fill it in (infra/deploy/OWNERACTIONS.md)."
+[ -f "$CONF" ] || die "infra/deploy/.env is missing. Taking over the live site? Get that file from the previous
+   owner, privately. Setting up a new VM? cp infra/deploy/.env.example infra/deploy/.env and fill
+   it in. Both are in infra/deploy/OWNERACTIONS.md."
 # shellcheck source=/dev/null
 . "$CONF"
 if [ -z "${VM:-}" ] || [ "$VM" = "azureuser@0.0.0.0" ]; then die "Set VM=azureuser@<public IP> in infra/deploy/.env"; fi
@@ -57,25 +59,57 @@ fi
 ssh_vm() { ssh "${SSH_OPTS[@]}" "$VM" "$@"; }
 ssh_vm_tty() { ssh -t "${SSH_OPTS[@]}" "$VM" "$@"; }
 healthy() { curl -fsS --max-time 10 "https://$SITE/api/health" 2>/dev/null | grep -q '"ok":true'; }
-can_connect() { # $1 = a command to run on the VM; if logging in fails, say why in plain words
-  local err
-  if err=$(ssh_vm "$1" 2>&1); then return 0; fi
-  case "$err" in
+ssh_advice() { # $1 = ssh's error output: what went wrong and what to do, in plain words
+  case "$1" in
     *"timed out"* | *"No route to host"* | *"Connection refused"* | *"Network is unreachable"*)
-      die "The VM (${VM#*@}) isn't answering. Most likely it's stopped: start it in the Azure portal
+      echo "The VM (${VM#*@}) isn't answering. Most likely it's stopped: start it in the Azure portal
    (or ask whoever owns the Azure account), wait a minute, and run this again. If it came back
    with a new public IP, put that in VM= in infra/deploy/.env." ;;
-    *"Could not resolve"*) die "Can't find ${VM#*@}. Check VM= in infra/deploy/.env." ;;
+    *"Could not resolve"*) echo "Can't find ${VM#*@}. Check VM= in infra/deploy/.env." ;;
     *"IDENTIFICATION HAS CHANGED"*)
-      die "The VM's identity changed since the last deploy (a new VM at the same address?).
+      echo "The VM's identity changed since the last deploy (a new VM at the same address?).
    If you expected that, run:  rm $ROOT/.daha/known_hosts   and run this again." ;;
     *"Permission denied"*)
-      die "The VM refused the login for ${VM%@*}. A person needs to run this once (it asks for the
+      echo "The VM refused the login for ${VM%@*}. A person needs to run this once (it asks for the
    VM's password; after that, logins use your SSH key):   ssh-copy-id $VM
    Using a downloaded .pem key instead? Check SSH_KEY in infra/deploy/.env." ;;
-    *) die "Can't SSH into $VM: $(printf '%s' "$err" | tail -1)
+    *) echo "Can't SSH into $VM: $(printf '%s' "$1" | tail -1)
    Check VM and SSH_KEY in infra/deploy/.env, and that the VM is running." ;;
   esac
+}
+can_connect() { # $1 = a command to run on the VM; if logging in fails, say why and stop
+  local err
+  if err=$(ssh_vm "$1" 2>&1); then return 0; fi
+  die "$(ssh_advice "$err")"
+}
+
+check() { # everything a deploy needs, changing nothing: each missing piece and how to fix it
+  local problems=0 err tool key
+  bad() { echo "❌ $*"; problems=$((problems + 1)); }
+  for tool in git ssh curl; do
+    if command -v "$tool" >/dev/null; then echo "✅ $tool"; else bad "$tool isn't installed on this laptop"; fi
+  done
+  echo "✅ infra/deploy/.env: VM=$VM, site https://$SITE"
+  if [ ! -f "$BACKEND_ENV" ]; then
+    bad "backend/.env is missing. Get it from the previous owner, privately (infra/deploy/OWNERACTIONS.md → \"Taking over the live site\")."
+  else
+    echo "✅ backend/.env"
+    for key in HARNESSROUTER_API_KEY HARNESSROUTER_VISION_HARNESS_ID; do
+      [ -n "$(env_value "$BACKEND_ENV" "$key")" ] || bad "$key is empty in backend/.env, so photo AI won't work. Get it from the previous owner."
+    done
+    if [ "$(env_value "$BACKEND_ENV" COMMERCIAL_PROVIDER)" = exa ] && [ -z "$(env_value "$BACKEND_ENV" EXA_API_KEY)" ]; then
+      bad "EXA_API_KEY is empty, so store search will say it isn't set up. Add your own key (https://dashboard.exa.ai) or set COMMERCIAL_PROVIDER=off in backend/.env."
+    fi
+  fi
+  if err=$(ssh "${SSH_OPTS[@]}" -o BatchMode=yes "$VM" true 2>&1); then
+    echo "✅ SSH: this laptop logs in to the VM with its key"
+  else
+    bad "SSH: $(ssh_advice "$err")"
+  fi
+  if healthy; then echo "✅ https://$SITE is up"; else bad "https://$SITE isn't answering (expected while the VM is stopped)"; fi
+  echo "ℹ️  a deploy would ship: $(git -C "$ROOT" rev-parse --abbrev-ref HEAD) @ $(git -C "$ROOT" rev-parse --short HEAD)"
+  if [ "$problems" -gt 0 ]; then printf '\n%s to fix before deploying (the ❌ lines above).\n' "$problems"; return 1; fi
+  printf '\nAll set: ./infra/deploy/deploy.sh will work.\n'
 }
 env_value() { # $1 = file, $2 = name: the value, without quotes or a trailing "  # comment"
   [ -f "$1" ] || return 0
@@ -202,6 +236,10 @@ deploy() {
 
 case "${1:-deploy}" in
   deploy | up) deploy ;;
+  check)
+    resolve_site
+    check
+    ;;
   prepare) prepare ;;
   status)
     can_connect true
@@ -212,5 +250,5 @@ case "${1:-deploy}" in
     ;;
   logs) ssh_vm_tty 'cd ~/daha/src && sudo docker compose logs -f --tail 100' ;;
   backup) ssh_vm 'bash ~/daha/src/infra/deploy/backup.sh' ;;
-  *) die "Unknown command: $1 (use: deploy, prepare, status, logs, backup)" ;;
+  *) die "Unknown command: $1 (use: deploy, check, prepare, status, logs, backup)" ;;
 esac

@@ -1,6 +1,6 @@
 # AGENTS.md — rules for every coding agent in this repo
 
-> **The hackathon is over (it ended Thu Nov 19, 2026).** Skip the Kickoff's role choice and deadlines and work as **Solo**. If your human is taking over the live site, start from `infra/deploy/OWNERACTIONS.md` → "Taking over the live site". Every other rule below still applies.
+> **The hackathon is over (it ended Thu Nov 19, 2026).** Skip the Kickoff's role choice and deadlines and work as **Solo**. If your human is taking over the live site, read §9 and `infra/deploy/OWNERACTIONS.md` → "Taking over the live site", then run `./infra/deploy/deploy.sh check`. Every other rule below still applies.
 
 You are one of up to three AI coding sessions building **DAHA** in parallel. Each session works with one human: Person **A** (backend & infra), **B** (frontend), or **C** (AI, discovery & scan flow, and later integration and evals). Most of the humans are **not technical**:
 - explain things simply and give exact commands or links;
@@ -121,6 +121,7 @@ Keys are never pasted into the group chat and never committed:
 
 ## 9. The live site (deploying)
 DAHA runs on one Azure VM. The human's guide is `infra/deploy/OWNERACTIONS.md` (start at "Taking over the live site"); how it works is in `infra/deploy/PLAN.md`. Run everything from the repo root on the laptop:
+- **Start with `./infra/deploy/deploy.sh check`.** It changes nothing and lists every missing piece with how to fix it: tools, `infra/deploy/.env`, `backend/.env` and its keys, the SSH key login, the site. Relay each `❌` to your human as a to-do (keys and the VM password come from the previous owner, privately), and run it again until it says `All set`.
 - **Deploy (the one command):** `./infra/deploy/deploy.sh`. It ships the **committed** code (git `HEAD`: commit or `git pull` first) and the laptop's `backend/.env`, builds and restarts on the VM (a few minutes), and waits for HTTPS. Database migrations run on their own when the API starts.
 - **Check:** `./infra/deploy/deploy.sh status` (running services, then an HTTPS check) and `curl -s https://aha-stanford.duckdns.org/api/health` (expect `{"ok":true}`). `deploy.sh logs` follows forever; for a quick look use `ssh <the VM= value> 'cd ~/daha/src && sudo docker compose logs --tail 100'`.
 - **It needs** three gitignored files the human already has: `infra/deploy/.env` (VM login, DuckDNS), `backend/.env` (keys; it becomes the server's settings) and optionally `web/.env.local`. Never print, commit or paste their values.

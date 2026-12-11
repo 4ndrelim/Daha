@@ -7,6 +7,7 @@ What you need: the VM (step 1), this repo on your laptop, and your `backend/.env
 ## Taking over the live site (handover)
 DAHA already runs on a VM at **https://aha-stanford.duckdns.org**. To look after it from your own laptop, skip steps 1–4 and do this instead (about 10 minutes):
 
+0. **Get the code:** `git clone https://github.com/4ndrelim/Daha.git && cd Daha` (to push changes, the owner adds you on GitHub: Settings → Collaborators).
 1. **Get these from the previous owner, privately** (a password manager, or a one-to-one message deleted afterwards; never git or a group chat):
    - `backend/.env`: the server's settings and API keys. The previous owner empties `EXA_API_KEY` first: that key is Andre's own and isn't handed over (see "Accounts" below)
    - `infra/deploy/.env`: the VM's login (`VM=user@IP`) and the DuckDNS name and token
@@ -19,7 +20,7 @@ DAHA already runs on a VM at **https://aha-stanford.duckdns.org**. To look after
    ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519   # makes a key only if you have none; press Enter at each question
    ssh-copy-id <the VM= value from infra/deploy/.env>   # type yes if asked, then the VM password
    ```
-3. **Check it:** `./infra/deploy/deploy.sh status` lists the running parts and ends with `✅ https://… is up`.
+3. **Check it:** `./infra/deploy/deploy.sh check` looks at everything a deploy needs (tools, both `.env` files and their keys, the SSH key login, the site) without changing anything, and says how to fix each `❌`. `./infra/deploy/deploy.sh status` shows what's running on the VM.
 4. **Update it** any time: `git pull`, then `./infra/deploy/deploy.sh`. Every deploy sends your laptop's `backend/.env` to the server as its settings, so keep that file safe.
 
 Your laptop only needs `git`, `ssh` and `curl`. No Docker: everything is built on the VM.
@@ -104,6 +105,7 @@ It connects, adds swap if the VM is small, installs Docker, points the DuckDNS n
 | To… | Run on your laptop |
 |---|---|
 | update to the latest code | `git pull`, then `./infra/deploy/deploy.sh` |
+| check everything a deploy needs | `./infra/deploy/deploy.sh check` (changes nothing) |
 | see if it's up | `./infra/deploy/deploy.sh status` |
 | watch the logs | `./infra/deploy/deploy.sh logs` (Ctrl+C to stop) |
 | back up right now | `./infra/deploy/deploy.sh backup` |
