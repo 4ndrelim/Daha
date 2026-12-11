@@ -3,7 +3,8 @@
 #
 #   ./infra/deploy/deploy.sh          deploy: the first run sets everything up, later runs update
 #   ./infra/deploy/deploy.sh check    is everything a deploy needs in place? (changes nothing)
-#   ./infra/deploy/deploy.sh login    once per laptop: log in with an SSH key instead of the VM password
+#   ./infra/deploy/deploy.sh login    once per laptop: put your SSH key (~/.ssh/id_ed25519, or --key <path>)
+#                                     on the VM, so logins stop asking for its password
 #   ./infra/deploy/deploy.sh prepare  build and start the app on the VM privately (no HTTPS, no web
 #                                     address needed yet), so the real deploy later takes a minute
 #   ./infra/deploy/deploy.sh status   what's running on the VM, plus an https check
@@ -71,8 +72,8 @@ ssh_advice() { # $1 = ssh's error output: what went wrong and what to do, in pla
       echo "The VM's identity changed since the last deploy (a new VM at the same address?).
    If you expected that, run:  rm $ROOT/.daha/known_hosts   and run this again." ;;
     *"Permission denied"*)
-      echo "The VM refused the login for ${VM%@*}. A person needs to run this once: it makes an SSH key if
-   this laptop has none, and asks for the VM's password one last time:   ./infra/deploy/deploy.sh login
+      echo "The VM refused the login for ${VM%@*}. A person needs to run this once: it puts this laptop's
+   SSH key on the VM and asks for the VM's password one last time:   ./infra/deploy/deploy.sh login
    Using a downloaded .pem key instead? Check SSH_KEY in infra/deploy/.env." ;;
     *) echo "Can't SSH into $VM: $(printf '%s' "$1" | tail -1)
    Check VM and SSH_KEY in infra/deploy/.env, and that the VM is running." ;;
@@ -127,26 +128,43 @@ env_flag() { # true/false, read the way the backend reads it (true, 1, yes, on)
   esac
 }
 
-login() { # once per laptop: log in to the VM with an SSH key instead of typing its password
-  local key="$HOME/.ssh/id_ed25519" # a default name, so ssh (and every deploy) uses it on its own
-  [ -z "${SSH_KEY:-}" ] || die "SSH_KEY is set in infra/deploy/.env, so logins already use that key."
-  for tool in ssh ssh-keygen ssh-copy-id; do command -v "$tool" >/dev/null || die "This needs $tool on your laptop."; done
-  if ssh "${SSH_OPTS[@]}" -o BatchMode=yes "$VM" true 2>/dev/null; then
-    printf '\n✅ This laptop already logs in to the VM with its key. Nothing to do.\n'
-    return 0
+login() { # once per laptop: put this laptop's SSH key on the VM, so logins stop asking for its password
+  # The key: --key <path>, else SSH_KEY from infra/deploy/.env, else ~/.ssh/id_ed25519 (the usual
+  # name, which ssh offers on its own). It never creates a key.
+  local given="" key
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --key) [ $# -ge 2 ] || die "--key needs a path, e.g. --key ~/.ssh/id_ed25519"; given=$2; shift 2 ;;
+      --key=*) given=${1#--key=}; shift ;;
+      *) die "Unknown option for login: $1 (use: login [--key <path to your private key>])" ;;
+    esac
+  done
+  key="${given:-${SSH_KEY:-$HOME/.ssh/id_ed25519}}"
+  key="${key/#\~/$HOME}"
+  key="${key%.pub}" # the private key; its public half is the same path plus .pub
+  for tool in ssh ssh-copy-id; do command -v "$tool" >/dev/null || die "This needs $tool on your laptop."; done
+  if [ ! -f "$key" ]; then
+    [ -n "$given${SSH_KEY:-}" ] && die "No SSH key at $key."
+    die "This laptop has no SSH key at ~/.ssh/id_ed25519 (the usual one). Either make it:
+     ssh-keygen -t ed25519        (press Enter at each question to keep that name)
+   or use a key you already have:
+     ./infra/deploy/deploy.sh login --key ~/.ssh/<its name>"
   fi
-  if [ ! -f "$key.pub" ]; then
-    say "Making an SSH key for this laptop: $key (the private half never leaves this laptop)"
-    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
-    ssh-keygen -q -t ed25519 -N "" -C "daha-deploy" -f "$key"
+  if ssh "${SSH_OPTS[@]}" -i "$key" -o BatchMode=yes "$VM" true 2>/dev/null; then
+    printf '\n✅ This laptop already logs in to the VM with %s. Nothing to add.\n' "$key"
+  else
+    [ -f "$key.pub" ] || die "No public half at $key.pub. Make it from the private key:   ssh-keygen -y -f $key > $key.pub"
+    say "Adding $key.pub (the public half) to the VM. Type the VM's password when asked (the last time)"
+    ssh-copy-id -i "$key.pub" -o UserKnownHostsFile="$ROOT/.daha/known_hosts" \
+      -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 "$VM" \
+      || die "Couldn't add the key (the message above says why). VM not answering? Run ./infra/deploy/deploy.sh check."
+    ssh "${SSH_OPTS[@]}" -i "$key" -o BatchMode=yes "$VM" true 2>/dev/null \
+      || die "The key is on the VM, but logging in with it still fails. To see why:   ssh -v -i $key $VM"
+    printf '\n✅ Done: this laptop logs in to the VM with %s, no password.\n' "$key"
   fi
-  say "Adding its public half to the VM. Type the VM's password when asked (the last time)"
-  ssh-copy-id -i "$key.pub" -o UserKnownHostsFile="$ROOT/.daha/known_hosts" \
-    -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 "$VM" \
-    || die "Couldn't add the key (the message above says why). VM not answering? Run ./infra/deploy/deploy.sh check."
-  ssh "${SSH_OPTS[@]}" -o BatchMode=yes "$VM" true 2>/dev/null \
-    || die "The key is on the VM, but logging in with it still fails. Run: ssh -v $VM   and look for id_ed25519."
-  printf '\n✅ Done: this laptop now logs in to the VM without the password.\n'
+  if [ "$key" != "$HOME/.ssh/id_ed25519" ] && [ "$key" != "${SSH_KEY:-}" ]; then
+    printf '   Deploys use this key only once you add this line to infra/deploy/.env:   SSH_KEY=%s\n' "$key"
+  fi
 }
 
 ship() { # $1 = deploy | prepare: send the code and settings, then run remote.sh on the VM
@@ -263,7 +281,7 @@ case "${1:-deploy}" in
     resolve_site
     check
     ;;
-  login) login ;;
+  login) login "${@:2}" ;;
   prepare) prepare ;;
   status)
     can_connect true

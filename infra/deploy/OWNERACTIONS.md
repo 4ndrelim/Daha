@@ -15,7 +15,7 @@ DAHA already runs on a VM at **https://aha-stanford.duckdns.org**. To look after
    - optional: `web/.env.local`, only for running the website on your laptop
 
    Put each file at that path in your copy of this repo. Git ignores all three, so they never get committed.
-2. **Let your laptop log in to the VM with a key** (once): `./infra/deploy/deploy.sh login`. It makes an SSH key (`~/.ssh/id_ed25519`) only if your laptop has none, copies its public half to the VM with `ssh-copy-id` (which asks for the VM's password one last time), and checks that the login works. Without it the deploy still works, but asks for the password about five times per run.
+2. **Let your laptop log in to the VM with a key** (once): `./infra/deploy/deploy.sh login`. It uses your SSH key `~/.ssh/id_ed25519`, the usual one, which `ssh` offers on its own. No such file? Make it with `ssh-keygen -t ed25519` (press Enter at each question), or use another key with `login --key ~/.ssh/<its name>` and then add the `SSH_KEY=` line it prints to `infra/deploy/.env`. It copies the key's public half to the VM with `ssh-copy-id` (the VM's password, one last time) and checks the login works. It never makes a key itself. Without this step the deploy still works, but asks for the password about five times per run.
 3. **Check it:** `./infra/deploy/deploy.sh check` looks at everything a deploy needs (tools, both `.env` files and their keys, the SSH key login, the site) without changing anything, and says how to fix each `❌`. `./infra/deploy/deploy.sh status` shows what's running on the VM.
 4. **Update it** any time: `git pull`, then `./infra/deploy/deploy.sh`. Every deploy sends your laptop's `backend/.env` to the server as its settings, so keep that file safe.
 
