@@ -8,7 +8,7 @@ What you need: the VM (step 1), this repo on your laptop, and your `backend/.env
 DAHA already runs on a VM at **https://aha-stanford.duckdns.org**. To look after it from your own laptop, skip steps 1–4 and do this instead (about 10 minutes):
 
 1. **Get these from the previous owner, privately** (a password manager, or a one-to-one message deleted afterwards; never git or a group chat):
-   - `backend/.env`: the server's settings and API keys
+   - `backend/.env`: the server's settings and API keys. The previous owner empties `EXA_API_KEY` first: that key is Andre's own and isn't handed over (see "Accounts" below)
    - `infra/deploy/.env`: the VM's login (`VM=user@IP`) and the DuckDNS name and token
    - the VM's password
    - optional: `web/.env.local`, only for running the website on your laptop
@@ -24,12 +24,12 @@ DAHA already runs on a VM at **https://aha-stanford.duckdns.org**. To look after
 
 Your laptop only needs `git`, `ssh` and `curl`. No Docker: everything is built on the VM.
 
-- **The VM doesn't answer** (`Can't SSH into …`, and the site times out)? It's most likely stopped. Start it in the Azure portal (the VM → **Start**), or ask whoever owns the Azure subscription; DAHA starts again on its own when the VM boots. If the VM got a new public IP, put it in `VM=` in `infra/deploy/.env` and run the deploy: it points the DuckDNS name at the new address.
+- **The VM doesn't answer?** The deploy and `status` say so in plain words. Most likely the VM is stopped: start it in the Azure portal (the VM → **Start**), or ask whoever owns the Azure subscription. DAHA starts again on its own when the VM boots; a deploy is only needed for new code or settings. If the VM came back with a new public IP, put it in `VM=` in `infra/deploy/.env` and deploy.
+- **Never edit `VM=` again:** after your first deploy, the VM keeps the DuckDNS name pointing at itself (at boot and every 5 minutes; the deploy prints `DuckDNS: the name follows this VM…`). Then set `VM=<user>@aha-stanford.duckdns.org`, and a new IP after a restart needs no change at all.
 - **The VM is gone?** Make a new one with steps 1–5. The data (accounts, listings, photos) only survives if someone copied a backup off the old VM (`PLAN.md` §5).
-- **Accounts that belong to the previous team:** the HarnessRouter keys (a few teammates' accounts and credit), the Exa key, the DuckDNS name and the Azure VM. Keep using them only while their owners agree. To switch to your own:
-  - HarnessRouter: put your key(s) in `HARNESSROUTER_API_KEY`, then in `backend/`: `uv run python scripts/setup_harnessrouter.py --all --write-env` (new harness ids for your keys) and `--smoke --yes` (one tiny paid photo per key; each must say OK). Then deploy.
-  - Exa: replace `EXA_API_KEY`, then deploy.
-  - DuckDNS: make your own name (step 2B), change `DUCKDNS_SUBDOMAIN` and `DUCKDNS_TOKEN`, then deploy. The link becomes your new name.
+- **Accounts:** the HarnessRouter keys, the DuckDNS name and the Azure VM come with the handover. **The Exa key doesn't**: it's Andre's own (store search, "Buy or rent nearby"). Get your own at https://dashboard.exa.ai (its free tier covers the `COMMERCIAL_BUDGET_USD=9` monthly cap), put it in `EXA_API_KEY` and deploy, or set `COMMERCIAL_PROVIDER=off` to turn store search off.
+  - Your own HarnessRouter keys later: put them in `HARNESSROUTER_API_KEY`, then in `backend/`: `uv run python scripts/setup_harnessrouter.py --all --write-env` (new harness ids for your keys) and `--smoke --yes` (one tiny paid photo per key; each must say OK). Then deploy.
+  - Your own DuckDNS name: make one (step 2B), change `DUCKDNS_SUBDOMAIN` and `DUCKDNS_TOKEN`, then deploy. The link becomes your new name.
 
 ## 1. Create the VM (about 8 minutes, Azure portal)
 Portal → **Create a resource** → **Virtual machine**:
@@ -115,6 +115,9 @@ Your laptop's `backend/.env` is the server's settings: every deploy sends it. Th
 ## If something goes wrong
 | You see | Fix |
 |---|---|
+| `The VM … isn't answering` | It's stopped (start it in the Azure portal), or it has a new IP (put it in `VM=` in `infra/deploy/.env`) |
+| `The VM refused the login` | Run `ssh-copy-id <the VM= value>` once (it asks for the VM's password), or check `SSH_KEY` |
+| `The VM's identity changed` | Expected only for a new VM at the same address: `rm .daha/known_hosts`, then deploy again |
 | `Can't SSH into …` | Check `VM` and `SSH_KEY` in `infra/deploy/.env`, that the VM is running, and that port 22 is allowed |
 | `DuckDNS didn't accept the update` | `DUCKDNS_SUBDOMAIN` must be just the name (no `.duckdns.org`); recopy `DUCKDNS_TOKEN` |
 | `⚠️ daha.yourdomain.com points to …, not to the VM` | The A record from step 2A is missing or has a typo. Check with `dig +short daha.yourdomain.com`; new records can take a few minutes to show up |

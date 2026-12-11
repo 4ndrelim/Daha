@@ -113,6 +113,36 @@ mkdir -p "$DAHA/backups"
 job="30 3 * * * bash $SRC/infra/deploy/backup.sh >> $DAHA/backups/backup.log 2>&1"
 ( crontab -l 2>/dev/null | grep -v 'infra/deploy/backup.sh' || true; echo "$job" ) | crontab -
 
+# 8. DuckDNS: keep the name on this VM if Azure gives it a new address after a restart (checked at
+#    boot and every 5 minutes). Only when the VM's outgoing address is its public one, so an update
+#    can never point the name anywhere else. Your own subdomain: nothing to do here.
+refresh="$CONF/duckdns.sh"
+keep_dns=false
+if [ "$MODE" = deploy ] && [ -n "${DUCKDNS_SUBDOMAIN:-}" ] && [ -n "${PUBLIC_IP:-}" ]; then
+  outgoing=$(curl -fsS --max-time 10 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]' || true)
+  if [ "$outgoing" = "$PUBLIC_IP" ]; then keep_dns=true; fi
+fi
+if [ "$keep_dns" = true ]; then
+  cat > "$refresh" <<'EOF'
+#!/usr/bin/env bash
+# Written by infra/deploy/remote.sh: point the DuckDNS name at this VM's current address.
+. "$HOME/daha/config/deploy.env"
+curl -fsS --max-time 20 "https://www.duckdns.org/update?domains=${DUCKDNS_SUBDOMAIN}&token=${DUCKDNS_TOKEN}&ip=" >/dev/null
+EOF
+fi
+(
+  crontab -l 2>/dev/null | grep -vF "$refresh" || true
+  if [ "$keep_dns" = true ]; then
+    echo "@reboot sleep 60 && bash $refresh"
+    echo "*/5 * * * * bash $refresh"
+  fi
+) | crontab -
+if [ "$keep_dns" = true ]; then
+  echo "   DuckDNS: the name follows this VM after a restart (checked at boot and every 5 minutes)"
+elif [ "$MODE" = deploy ] && [ -n "${DUCKDNS_SUBDOMAIN:-}" ]; then
+  echo "   DuckDNS: updated by deploys only (couldn't confirm this VM's outgoing address is $SITE's)"
+fi
+
 log "Running:"
 sudo docker compose ps --format 'table {{.Service}}\t{{.Status}}'
 if curl -fsS --max-time 10 http://127.0.0.1:8000/api/health | grep -q '"ok":true'; then

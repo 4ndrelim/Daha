@@ -57,6 +57,26 @@ fi
 ssh_vm() { ssh "${SSH_OPTS[@]}" "$VM" "$@"; }
 ssh_vm_tty() { ssh -t "${SSH_OPTS[@]}" "$VM" "$@"; }
 healthy() { curl -fsS --max-time 10 "https://$SITE/api/health" 2>/dev/null | grep -q '"ok":true'; }
+can_connect() { # $1 = a command to run on the VM; if logging in fails, say why in plain words
+  local err
+  if err=$(ssh_vm "$1" 2>&1); then return 0; fi
+  case "$err" in
+    *"timed out"* | *"No route to host"* | *"Connection refused"* | *"Network is unreachable"*)
+      die "The VM (${VM#*@}) isn't answering. Most likely it's stopped: start it in the Azure portal
+   (or ask whoever owns the Azure account), wait a minute, and run this again. If it came back
+   with a new public IP, put that in VM= in infra/deploy/.env." ;;
+    *"Could not resolve"*) die "Can't find ${VM#*@}. Check VM= in infra/deploy/.env." ;;
+    *"IDENTIFICATION HAS CHANGED"*)
+      die "The VM's identity changed since the last deploy (a new VM at the same address?).
+   If you expected that, run:  rm $ROOT/.daha/known_hosts   and run this again." ;;
+    *"Permission denied"*)
+      die "The VM refused the login for ${VM%@*}. A person needs to run this once (it asks for the
+   VM's password; after that, logins use your SSH key):   ssh-copy-id $VM
+   Using a downloaded .pem key instead? Check SSH_KEY in infra/deploy/.env." ;;
+    *) die "Can't SSH into $VM: $(printf '%s' "$err" | tail -1)
+   Check VM and SSH_KEY in infra/deploy/.env, and that the VM is running." ;;
+  esac
+}
 env_value() { # $1 = file, $2 = name: the value, without quotes or a trailing "  # comment"
   [ -f "$1" ] || return 0
   grep -E "^$2=" "$1" | tail -1 | cut -d= -f2- \
@@ -102,6 +122,10 @@ ship() { # $1 = deploy | prepare: send the code and settings, then run remote.sh
   fi
   host="${VM#*@}"
   if [[ "$host" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then public_ip="$host"; fi
+  # A name instead (e.g. VM=user@<name>.duckdns.org): use the address it points to right now.
+  if [ -z "$public_ip" ] && command -v dig >/dev/null; then
+    public_ip=$(dig +short "$host" A 2>/dev/null | grep -E '^[0-9]+(\.[0-9]+){3}$' | tail -1 || true)
+  fi
   if [ "$mode" = deploy ] && [ -n "$DOMAIN" ] && [ -n "$public_ip" ] && command -v dig >/dev/null; then
     local resolved
     resolved=$(dig +short "$DOMAIN" A 2>/dev/null | tail -1 || true)
@@ -113,8 +137,7 @@ ship() { # $1 = deploy | prepare: send the code and settings, then run remote.sh
   fi
 
   say "Connecting to $VM"
-  ssh_vm 'mkdir -p ~/daha/config' \
-    || die "Can't SSH into $VM. Check VM and SSH_KEY in infra/deploy/.env, and that the VM is running."
+  can_connect 'mkdir -p ~/daha/config'
 
   say "Sending the code ($branch @ $commit)"
   git -C "$ROOT" archive --format=tar HEAD \
@@ -181,6 +204,7 @@ case "${1:-deploy}" in
   deploy | up) deploy ;;
   prepare) prepare ;;
   status)
+    can_connect true
     ssh_vm 'cd ~/daha/src && sudo docker compose ps'
     [ -n "$DOMAIN${DUCKDNS_SUBDOMAIN:-}" ] || { echo "(no web address set yet)"; exit 0; }
     resolve_site
